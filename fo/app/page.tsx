@@ -53,6 +53,10 @@ export default function Home() {
     timestamp: null
   })
 
+    // State untuk prediksi produksi air
+  const [predictedProduction, setPredictedProduction] = useState<number | null>(null)
+  const [predictionStatus, setPredictionStatus] = useState('Menunggu data sensor')
+ 
   // State untuk relay
   const [relayStates, setRelayStates] = useState<RelayState>({
     1: false,
@@ -67,28 +71,28 @@ export default function Home() {
   // Ref untuk MQTT client
   const mqttClientRef = useRef<MqttClient | null>(null)
 
-  // Konfigurasi broker MQTT
-  const primaryBroker = process.env.NEXT_PUBLIC_BROKER_URL || 'ws://192.168.0.101:9001'
-  const fallbackBroker = process.env.NEXT_PUBLIC_BROKER2_URL || 'wss://ws-awg03.qbyte.web.id'
-  const truePin = process.env.NEXT_PUBLIC_INFO_PIN || '123456'
+// Konfigurasi broker MQTT
+const primaryBroker = process.env.NEXT_PUBLIC_BROKER_URL || 'ws://192.168.0.101:9001'
+const fallbackBroker = process.env.NEXT_PUBLIC_BROKER2_URL || 'wss://wss-awg02.qbyte.web.id'
+const truePin = process.env.NEXT_PUBLIC_INFO_PIN || '123456'
 
-  // Hostname Check
-  useEffect(() => {
-    const hostname = window.location.hostname
-    const isLocal = ['localhost', '127.0.0.1', '192.168.0.100'].includes(hostname) ||
-      hostname.startsWith('192.168.') ||
-      hostname.startsWith('10.') ||
-      hostname.startsWith('172.') ||
-      hostname.endsWith('.local')
+// Hostname Check
+useEffect(() => {
+  const hostname = window.location.hostname
+  const isLocal = ['localhost', '127.0.0.1', '192.168.0.100'].includes(hostname) ||
+    hostname.startsWith('192.168.') ||
+    hostname.startsWith('10.') ||
+    hostname.startsWith('172.') ||
+    hostname.endsWith('.local')
 
-    if (isLocal) {
-      setIsRestricted(false)
-      setIsControlsUnlocked(true) // Auto unlock on local
-    } else {
-      setIsRestricted(true)
-      setIsControlsUnlocked(false)
-    }
-  }, [])
+  if (isLocal) {
+    setIsRestricted(false)
+    setIsControlsUnlocked(true) // Auto unlock on local
+  } else {
+    setIsRestricted(true)
+    setIsControlsUnlocked(false)
+  }
+}, [])
 
   // Efek untuk inisialisasi tema dari localStorage
   useEffect(() => {
@@ -220,7 +224,8 @@ export default function Home() {
       hostname.startsWith('172.') ||
       hostname.endsWith('.local')
 
-    if (isLocal) {
+    
+      if (isLocal) {
       // Logic asli: Coba Primary, fallback ke Secondary
       connectToMQTT(primaryBroker, false)
     } else {
@@ -235,6 +240,46 @@ export default function Home() {
       }
     }
   }, [])
+
+ 
+// Menghubungkan data sensor ke API Machine Learning
+useEffect(() => {
+  if (sensorData.temperature === null || sensorData.humidity === null) {
+    return
+  }
+
+  const timeout = setTimeout(async () => {
+    try {
+      setPredictionStatus('Sedang menghitung...')
+
+      const response = await fetch('/api/predict', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          temperature: sensorData.temperature,
+          humidity: sensorData.humidity
+        })
+      })
+
+      if (!response.ok) {
+        throw new Error('Gagal mengambil prediksi')
+      }
+
+      const result = await response.json()
+
+      setPredictedProduction(result.predicted_water_production)
+      setPredictionStatus('Prediksi berhasil')
+    } catch (error) {
+      console.error('Error prediksi:', error)
+      setPredictionStatus('API belum terhubung')
+    }
+  }, 1000)
+
+  return () => clearTimeout(timeout)
+}, [sensorData.temperature, sensorData.humidity])
+
 
   // Fungsi untuk toggle relay
   const toggleRelay = (relayNumber: number) => {
@@ -498,6 +543,28 @@ export default function Home() {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Prediksi Produksi Air oleh Machine Learning */}
+          <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4 mb-4">
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white mb-2">
+              Prediksi Produksi Air (Machine Learning)
+            </h2>
+
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Perkiraan produksi air berdasarkan suhu dan kelembapan saat ini.
+            </p>
+
+            <p className="text-3xl font-bold text-blue-600 dark:text-blue-400 mt-3">
+              {predictedProduction !== null
+                ? `${predictedProduction} ml/jam`
+                : '-- ml/jam'}
+            </p>
+
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+              Status: {predictionStatus}
+            </p>
+
           </div>
 
           {/* Water Visualization and Controls - Conditional Rendering */}
