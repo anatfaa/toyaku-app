@@ -550,9 +550,7 @@ useEffect(() => {
                   <p className="text-xl font-bold text-gray-900 dark:text-white">
                     {sensorData.air_co2 !== null
                       ? `${Math.round(sensorData.air_co2)} ppm`
-                      : sensorData.air_quality !== null
-                        ? `${sensorData.air_quality} ADC`
-                        : '-- ppm'}
+                      : '-- ppm'}
                   </p>
                   <p className="text-[11px] text-gray-500 dark:text-gray-400">
                     {sensorData.air_co2 !== null
@@ -564,7 +562,7 @@ useEffect(() => {
                             ? 'Kurang Sehat'
                             : 'Tercemar'
                       : sensorData.air_quality !== null
-                        ? 'Belum kalibrasi Ro'
+                        ? `Belum kalibrasi Ro (ADC: ${sensorData.air_quality})`
                         : 'Menunggu data'}
                   </p>
                 </div>

@@ -704,11 +704,15 @@ export default function DataLainnyaPage() {
                 <div className="text-xl font-extrabold text-amber-500 dark:text-amber-400 mt-1">
                   {data.air_co2 !== null
                     ? `${Math.round(data.air_co2)} ppm`
-                    : data.gas_mq2 !== null
-                      ? `${data.gas_mq2} ADC`
-                      : '-- ppm'}
+                    : '-- ppm'}
                 </div>
-                <div className="text-[10px] text-gray-400 font-mono">MQ-135 • awg/sensor/mq135/ppm • Detail →</div>
+                <div className="text-[10px] text-gray-400 font-mono">
+                  {data.air_co2 !== null
+                    ? 'MQ-135 • awg/sensor/mq135/ppm • Detail →'
+                    : data.gas_mq2 !== null
+                      ? `Belum kalibrasi Ro (ADC: ${data.gas_mq2}) • Detail →`
+                      : 'MQ-135 • awg/sensor/mq135/ppm • Detail →'}
+                </div>
               </div>
               <div className="p-2.5 bg-amber-50 dark:bg-amber-900/30 text-amber-500 rounded-xl text-xl">💨</div>
             </div>
