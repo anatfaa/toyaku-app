@@ -18,6 +18,8 @@ interface CalibrationTelemetry {
   divider: number | null
   cleanAirFactor: number | null
   adcVref: number | null
+  curveA: number | null
+  curveB: number | null
   refAvailable: boolean
   hcho: number | null
   tvoc: number | null
@@ -35,13 +37,15 @@ interface MqttLogItem {
 }
 
 const CALIBRATION_TOPICS = [
-  { dir: 'CMD', topic: 'awg/cmd/mq135/cal', desc: 'CAL / START / 1 (kalibrasi Ro), SHOW, CLEAR, RESET' },
+  { dir: 'CMD', topic: 'awg/cmd/mq135/cal', desc: 'CAL (udara bersih), CAL_CO2 (ke CO2 ref), SHOW, CLEAR, RESET' },
   { dir: 'CMD', topic: 'awg/cmd/mq135/ro', desc: 'Set nilai Ro manual (kOhm)' },
   { dir: 'CMD', topic: 'awg/cmd/mq135/vcc', desc: 'Set VCC_SENSOR (V)' },
   { dir: 'CMD', topic: 'awg/cmd/mq135/rload', desc: 'Set RLOAD (kOhm)' },
   { dir: 'CMD', topic: 'awg/cmd/mq135/divider', desc: 'Set faktor pembagi tegangan' },
   { dir: 'CMD', topic: 'awg/cmd/mq135/clean_air_factor', desc: 'Set CLEAN_AIR_FACTOR (default 3.6)' },
   { dir: 'CMD', topic: 'awg/cmd/mq135/adc_vref', desc: 'Set ADC_VREF A0 Wemos (default 3.3V)' },
+  { dir: 'CMD', topic: 'awg/cmd/mq135/curve_a', desc: 'Set koefisien a kurva CO2: a * (Rs/Ro)^b' },
+  { dir: 'CMD', topic: 'awg/cmd/mq135/curve_b', desc: 'Set eksponen b kurva CO2: a * (Rs/Ro)^b' },
   { dir: 'CMD', topic: 'awg/cmd/mq135/ref', desc: 'Kirim 6 nilai pembanding: HCHO,TVOC,PM25,PM10,CO,CO2' },
   { dir: 'CMD', topic: 'awg/cmd/mq135/ref/<param>', desc: 'Set satuan: hcho, tvoc, pm25, pm10, co, co2' },
   { dir: 'CMD', topic: 'awg/cmd/mq135/clear_ref', desc: 'Hapus data alat pembanding' },
@@ -100,6 +104,8 @@ export default function KalibrasiPage() {
     divider: null,
     cleanAirFactor: null,
     adcVref: null,
+    curveA: null,
+    curveB: null,
     refAvailable: false,
     hcho: null,
     tvoc: null,
@@ -116,6 +122,8 @@ export default function KalibrasiPage() {
     divider: '1.5',
     cleanAirFactor: '3.6',
     adcVref: '3.3',
+    curveA: '116.6021',
+    curveB: '-2.7690',
   })
 
   const [refInputs, setRefInputs] = useState({
@@ -260,6 +268,8 @@ export default function KalibrasiPage() {
               divider: toNum('divider') ?? prev.divider,
               cleanAirFactor: toNum('clean_air_factor') ?? prev.cleanAirFactor,
               adcVref: toNum('adc_vref') ?? prev.adcVref,
+              curveA: toNum('curve_a') ?? prev.curveA,
+              curveB: toNum('curve_b') ?? prev.curveB,
               refAvailable: Boolean(parsed.ref_available),
               hcho: toNum('hcho'),
               tvoc: toNum('tvoc'),
@@ -324,6 +334,14 @@ export default function KalibrasiPage() {
           case 'awg/status/mq135/adc_vref':
             setTelemetry((prev) => ({ ...prev, adcVref: num }))
             if (num !== null) setCalInputs((prev) => ({ ...prev, adcVref: num.toFixed(3) }))
+            break
+          case 'awg/status/mq135/curve_a':
+            setTelemetry((prev) => ({ ...prev, curveA: num }))
+            if (num !== null) setCalInputs((prev) => ({ ...prev, curveA: num.toFixed(4) }))
+            break
+          case 'awg/status/mq135/curve_b':
+            setTelemetry((prev) => ({ ...prev, curveB: num }))
+            if (num !== null) setCalInputs((prev) => ({ ...prev, curveB: num.toFixed(4) }))
             break
           case 'awg/sensor/mq135/ref/available':
             setTelemetry((prev) => ({ ...prev, refAvailable: payload.trim() === 'true' }))
@@ -591,9 +609,9 @@ export default function KalibrasiPage() {
               </div>
             </div>
             <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700">
-              <div className="text-[11px] text-gray-500 dark:text-gray-400">Estimasi PPM</div>
+              <div className="text-[11px] text-gray-500 dark:text-gray-400">Estimasi CO₂</div>
               <div className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400">
-                {formatVal(telemetry.ppm, 1)}
+                {telemetry.ppm !== null ? `${Math.round(telemetry.ppm)} ppm` : 'NA'}
               </div>
             </div>
           </div>
@@ -622,26 +640,36 @@ export default function KalibrasiPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <button
                 onClick={() => publishCommand('awg/cmd/mq135/cal', 'CAL', 'Kalibrasi Ro')}
                 disabled={isCalibrating}
-                className="col-span-2 py-2.5 px-3 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-semibold transition"
+                className="py-2.5 px-3 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-semibold transition"
               >
-                {isCalibrating ? `Kalibrasi Berjalan (${telemetry.calProgress}%)` : 'Kalibrasi Ro (Udara Bersih)'}
+                {isCalibrating ? `Kalibrasi (${telemetry.calProgress}%)` : 'Kalibrasi Ro (Udara Bersih)'}
               </button>
               <button
-                onClick={() => publishCommand('awg/cmd/mq135/measure', '1', 'Ukur Langsung')}
-                className="py-2.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
+                onClick={() => publishCommand('awg/cmd/mq135/cal', 'CAL_CO2', 'Kalibrasi ke CO2 Ref')}
+                disabled={isCalibrating || telemetry.co2 === null || telemetry.co2 <= 0}
+                title="Sesuaikan Ro agar pembacaan MQ-135 sama dengan nilai CO2 alat pembanding saat ini"
+                className="py-2.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-semibold transition"
               >
-                Ukur Sekarang
+                Sesuaikan Ro ke CO₂ Ref
               </button>
-              <button
-                onClick={() => publishCommand('awg/cmd/mq135/show', 'SHOW', 'Sync Parameter')}
-                className="py-2.5 px-3 rounded-lg bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-800 dark:text-white text-xs font-semibold transition"
-              >
-                Sync Status
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => publishCommand('awg/cmd/mq135/measure', '1', 'Ukur Langsung')}
+                  className="py-2.5 px-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
+                >
+                  Ukur
+                </button>
+                <button
+                  onClick={() => publishCommand('awg/cmd/mq135/show', 'SHOW', 'Sync Parameter')}
+                  className="py-2.5 px-2 rounded-lg bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-800 dark:text-white text-xs font-semibold transition"
+                >
+                  Sync
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2.5 pt-2 border-t border-gray-100 dark:border-gray-700">
@@ -687,6 +715,23 @@ export default function KalibrasiPage() {
                   topic: 'awg/cmd/mq135/adc_vref',
                   live: telemetry.adcVref !== null ? telemetry.adcVref.toFixed(3) : '3.300',
                   allowZero: false,
+                  allowNegative: false,
+                },
+                {
+                  key: 'curveA' as const,
+                  label: 'Kurva CO₂ Koefisien A (a * ratio^b)',
+                  topic: 'awg/cmd/mq135/curve_a',
+                  live: telemetry.curveA !== null ? telemetry.curveA.toFixed(4) : '116.6021',
+                  allowZero: false,
+                  allowNegative: false,
+                },
+                {
+                  key: 'curveB' as const,
+                  label: 'Kurva CO₂ Eksponen B (negatif)',
+                  topic: 'awg/cmd/mq135/curve_b',
+                  live: telemetry.curveB !== null ? telemetry.curveB.toFixed(4) : '-2.7690',
+                  allowZero: false,
+                  allowNegative: true,
                 },
               ].map((param) => (
                 <div
@@ -709,7 +754,18 @@ export default function KalibrasiPage() {
                       className="w-28 px-2.5 py-1.5 text-xs font-mono rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-teal-500"
                     />
                     <button
-                      onClick={() => handleSendCalParam(param.topic, calInputs[param.key], param.label, param.allowZero)}
+                      onClick={() => {
+                        const rawVal = calInputs[param.key]
+                        const parsed = parseFloat(rawVal)
+                        const valid =
+                          Number.isFinite(parsed) &&
+                          (param.allowNegative ? parsed !== 0 : param.allowZero ? parsed >= 0 : parsed > 0)
+                        if (!valid) {
+                          showToast(`Nilai ${param.label} tidak valid.`, 'bg-red-600')
+                          return
+                        }
+                        publishCommand(param.topic, parsed.toString(), param.label)
+                      }}
                       className="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition"
                     >
                       Kirim
@@ -753,12 +809,12 @@ export default function KalibrasiPage() {
 
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               {[
-                { label: 'HCHO', unit: 'mg/m³', val: telemetry.hcho },
-                { label: 'TVOC', unit: 'mg/m³', val: telemetry.tvoc },
-                { label: 'PM2.5', unit: 'ug/m³', val: telemetry.pm25 },
-                { label: 'PM10', unit: 'ug/m³', val: telemetry.pm10 },
-                { label: 'CO', unit: 'ppm', val: telemetry.co },
-                { label: 'CO2', unit: 'ppm', val: telemetry.co2 },
+                { label: 'HCHO', unit: 'mg/m³', val: telemetry.hcho, dec: 3 },
+                { label: 'TVOC', unit: 'mg/m³', val: telemetry.tvoc, dec: 3 },
+                { label: 'PM2.5', unit: 'ug/m³', val: telemetry.pm25, dec: 2 },
+                { label: 'PM10', unit: 'ug/m³', val: telemetry.pm10, dec: 2 },
+                { label: 'CO', unit: 'ppm', val: telemetry.co, dec: 2 },
+                { label: 'CO2', unit: 'ppm', val: telemetry.co2, dec: 2 },
               ].map((item) => (
                 <div
                   key={item.label}
@@ -766,7 +822,7 @@ export default function KalibrasiPage() {
                 >
                   <div className="text-[10px] font-bold text-gray-500 dark:text-gray-400">{item.label}</div>
                   <div className="text-sm font-bold font-mono mt-0.5 text-gray-900 dark:text-white">
-                    {formatVal(item.val, 2)}
+                    {formatVal(item.val, item.dec)}
                   </div>
                   <div className="text-[10px] text-gray-400">{item.unit}</div>
                 </div>

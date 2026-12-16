@@ -348,8 +348,8 @@ export default function AirQualityPage() {
         formatVal(r.ro, 3),
         formatVal(r.ratio, 3),
         formatVal(r.ppm, 2),
-        formatVal(r.hcho, 2),
-        formatVal(r.tvoc, 2),
+        formatVal(r.hcho, 3),
+        formatVal(r.tvoc, 3),
         formatVal(r.pm25, 2),
         formatVal(r.pm10, 2),
         formatVal(r.co, 2),
@@ -367,41 +367,41 @@ export default function AirQualityPage() {
   }
 
   const getAirQualityAssessment = () => {
-    if (telemetry.ro === null || telemetry.ro <= 0 || telemetry.ratio === null) {
+    if (telemetry.ro === null || telemetry.ro <= 0 || telemetry.ppm === null) {
       return {
         label: 'Belum Dikalibrasi',
-        desc: 'Menunggu nilai kalibrasi Ro agar rasio Rs/Ro dan estimasi PPM dapat dihitung.',
+        desc: 'Menunggu kalibrasi Ro agar estimasi CO₂ (ppm) dan rasio Rs/Ro dapat dihitung.',
         badgeClass: 'bg-slate-600 text-white',
         bannerClass: 'from-slate-800 via-slate-900 to-gray-900 border-slate-700',
       }
     }
-    if (telemetry.ratio >= 2.5) {
+    if (telemetry.ppm < 800) {
       return {
         label: 'Udara Bersih / Baik',
-        desc: 'Rasio Rs/Ro tinggi menandakan konsentrasi gas polutan rendah di sekitar intake AWG.',
+        desc: 'Kadar CO₂-eq rendah (< 800 ppm), kualitas udara di sekitar intake AWG baik.',
         badgeClass: 'bg-emerald-500 text-white',
         bannerClass: 'from-emerald-900 via-teal-900 to-slate-900 border-emerald-600/40',
       }
     }
-    if (telemetry.ratio >= 1.5) {
+    if (telemetry.ppm <= 1200) {
       return {
         label: 'Sedang',
-        desc: 'Terdeteksi sedikit peningkatan gas/VOC di udara sekitar.',
+        desc: 'Kadar CO₂-eq berada di kisaran normal-sedang (800–1200 ppm).',
         badgeClass: 'bg-amber-500 text-white',
         bannerClass: 'from-amber-900 via-orange-900 to-slate-900 border-amber-500/40',
       }
     }
-    if (telemetry.ratio >= 0.8) {
+    if (telemetry.ppm <= 2000) {
       return {
         label: 'Kurang Sehat',
-        desc: 'Konsentrasi gas polutan meningkat; pertimbangkan ventilasi ruangan.',
+        desc: 'Kadar CO₂-eq meningkat (1200–2000 ppm); pertimbangkan ventilasi ruangan.',
         badgeClass: 'bg-orange-600 text-white',
         bannerClass: 'from-orange-900 via-red-900 to-slate-900 border-orange-500/40',
       }
     }
     return {
       label: 'Tercemar / Buruk',
-      desc: 'Rasio Rs/Ro sangat rendah — konsentrasi gas/polutan tinggi terdeteksi.',
+      desc: 'Kadar CO₂-eq tinggi (> 2000 ppm) terdeteksi di sekitar sensor.',
       badgeClass: 'bg-red-600 text-white',
       bannerClass: 'from-red-950 via-rose-900 to-slate-900 border-red-500/50',
     }
@@ -611,10 +611,10 @@ export default function AirQualityPage() {
               <div className="mt-1 text-[10px] text-gray-400 font-mono">Faktor • /ratio</div>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-              <div className="text-[11px] font-semibold uppercase text-gray-500 dark:text-gray-400">Estimasi Gas</div>
+              <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
+              <div className="text-[11px] font-semibold uppercase text-gray-500 dark:text-gray-400">Estimasi CO₂</div>
               <div className="mt-1 text-2xl font-extrabold font-mono text-amber-600 dark:text-amber-400">
-                {telemetry.ppm !== null ? telemetry.ppm.toFixed(1) : 'NA'}
+                {telemetry.ppm !== null ? Math.round(telemetry.ppm) : 'NA'}
               </div>
               <div className="mt-1 text-[10px] text-gray-400 font-mono">ppm CO₂-eq • /ppm</div>
             </div>
@@ -645,12 +645,12 @@ export default function AirQualityPage() {
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {[
-              { label: 'HCHO', unit: 'mg/m³', val: telemetry.hcho },
-              { label: 'TVOC', unit: 'mg/m³', val: telemetry.tvoc },
-              { label: 'PM2.5', unit: 'ug/m³', val: telemetry.pm25 },
-              { label: 'PM10', unit: 'ug/m³', val: telemetry.pm10 },
-              { label: 'CO', unit: 'ppm', val: telemetry.co },
-              { label: 'CO2', unit: 'ppm', val: telemetry.co2 },
+              { label: 'HCHO', unit: 'mg/m³', val: telemetry.hcho, dec: 3 },
+              { label: 'TVOC', unit: 'mg/m³', val: telemetry.tvoc, dec: 3 },
+              { label: 'PM2.5', unit: 'ug/m³', val: telemetry.pm25, dec: 2 },
+              { label: 'PM10', unit: 'ug/m³', val: telemetry.pm10, dec: 2 },
+              { label: 'CO', unit: 'ppm', val: telemetry.co, dec: 2 },
+              { label: 'CO2', unit: 'ppm', val: telemetry.co2, dec: 2 },
             ].map((item) => (
               <div
                 key={item.label}
@@ -658,7 +658,7 @@ export default function AirQualityPage() {
               >
                 <div className="text-xs font-bold text-gray-500 dark:text-gray-400">{item.label}</div>
                 <div className="text-xl font-extrabold font-mono mt-1 text-gray-900 dark:text-white">
-                  {formatVal(item.val, 2)}
+                  {formatVal(item.val, item.dec)}
                 </div>
                 <div className="text-[11px] text-gray-400">{item.unit}</div>
               </div>
@@ -729,8 +729,8 @@ export default function AirQualityPage() {
                       <td className="py-1.5 px-2">{formatVal(row.ro, 3)}</td>
                       <td className="py-1.5 px-2 font-semibold text-teal-600 dark:text-teal-400">{formatVal(row.ratio, 3)}</td>
                       <td className="py-1.5 px-2">{formatVal(row.ppm, 1)}</td>
-                      <td className="py-1.5 px-2">{formatVal(row.hcho, 2)}</td>
-                      <td className="py-1.5 px-2">{formatVal(row.tvoc, 2)}</td>
+                      <td className="py-1.5 px-2">{formatVal(row.hcho, 3)}</td>
+                      <td className="py-1.5 px-2">{formatVal(row.tvoc, 3)}</td>
                       <td className="py-1.5 px-2">{formatVal(row.pm25, 2)}</td>
                       <td className="py-1.5 px-2">{formatVal(row.pm10, 2)}</td>
                       <td className="py-1.5 px-2">{formatVal(row.co, 2)}</td>

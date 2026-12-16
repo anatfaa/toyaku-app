@@ -18,13 +18,15 @@
  *
  *  KALIBRASI & PARAMETER MQ-135 VIA MQTT:
  *    Subscribe : "awg/cmd/mq135/#"
- *      - awg/cmd/mq135/cal              : "CAL" / "START" / "CLEAR" / "SHOW" / "RESET"
+ *      - awg/cmd/mq135/cal              : "CAL" / "CAL_CO2" / "SHOW" / "CLEAR" / "RESET"
  *      - awg/cmd/mq135/ro               : set Ro manual (kOhm)
  *      - awg/cmd/mq135/vcc              : set VCC_SENSOR (V)
  *      - awg/cmd/mq135/rload            : set RLOAD (kOhm)
  *      - awg/cmd/mq135/divider          : set DIVIDER pembagi tegangan
  *      - awg/cmd/mq135/clean_air_factor : set CLEAN_AIR_FACTOR (default 3.6)
  *      - awg/cmd/mq135/adc_vref         : set ADC_VREF Wemos A0 (default 3.3 V)
+ *      - awg/cmd/mq135/curve_a          : set koefisien a kurva CO2 (default 116.602068)
+ *      - awg/cmd/mq135/curve_b          : set eksponen b kurva CO2 (default -2.769035)
  *      - awg/cmd/mq135/ref              : "HCHO,TVOC,PM25,PM10,CO,CO2" (atau "REF,...")
  *      - awg/cmd/mq135/ref/hcho         : set HCHO (mg/m3)
  *      - awg/cmd/mq135/ref/tvoc         : set TVOC (mg/m3)
@@ -99,6 +101,8 @@ const char* TOPIC_CAL_RLOAD      = "awg/status/mq135/rload";
 const char* TOPIC_CAL_DIVIDER    = "awg/status/mq135/divider";
 const char* TOPIC_CAL_FACTOR     = "awg/status/mq135/clean_air_factor";
 const char* TOPIC_CAL_VREF       = "awg/status/mq135/adc_vref";
+const char* TOPIC_CAL_CURVE_A    = "awg/status/mq135/curve_a";
+const char* TOPIC_CAL_CURVE_B    = "awg/status/mq135/curve_b";
 
 // -- Subscribe Perintah Kalibrasi & Referensi MQ-135 --
 const char* TOPIC_SUB_MQ_ALL     = "awg/cmd/mq135/#";
@@ -117,8 +121,10 @@ const float DEFAULT_VCC_SENSOR       = 5.0f;
 const float DEFAULT_RLOAD            = 10.0f;  // kOhm
 const float DEFAULT_DIVIDER          = 1.5f;   // R atas 10k, bawah 20k
 const float DEFAULT_CLEAN_AIR_FACTOR = 3.6f;
-const float DEFAULT_ADC_VREF         = 3.3f;   // Tegangan referensi penuh A0 Wemos D1 Mini
-const uint32_t EEPROM_MAGIC          = 0x4D513135; // "MQ15"
+const float DEFAULT_ADC_VREF         = 3.3f;         // Tegangan referensi penuh A0 Wemos D1 Mini
+const float DEFAULT_CURVE_A          = 116.6020682f; // Koefisien kurva CO2: ppm = a * (Rs/Ro)^b
+const float DEFAULT_CURVE_B          = -2.769034857f;
+const uint32_t EEPROM_MAGIC          = 0x4D513136;   // "MQ16"
 
 struct MQ135Config {
   uint32_t magic;
@@ -128,6 +134,8 @@ struct MQ135Config {
   float divider;
   float cleanAirFactor;
   float adcVref;
+  float curveA;
+  float curveB;
 };
 
 MQ135Config cfg;
@@ -195,6 +203,8 @@ void setDefaultConfig() {
   cfg.divider        = DEFAULT_DIVIDER;
   cfg.cleanAirFactor = DEFAULT_CLEAN_AIR_FACTOR;
   cfg.adcVref        = DEFAULT_ADC_VREF;
+  cfg.curveA         = DEFAULT_CURVE_A;
+  cfg.curveB         = DEFAULT_CURVE_B;
 }
 
 void saveConfig() {
@@ -213,7 +223,9 @@ void loadConfig() {
                  isnan(cfg.rLoad) || cfg.rLoad <= 0.01f ||
                  isnan(cfg.divider) || cfg.divider <= 0.01f ||
                  isnan(cfg.cleanAirFactor) || cfg.cleanAirFactor <= 0.01f ||
-                 isnan(cfg.adcVref) || cfg.adcVref <= 0.1f;
+                 isnan(cfg.adcVref) || cfg.adcVref <= 0.1f ||
+                 isnan(cfg.curveA) || cfg.curveA <= 0.01f ||
+                 isnan(cfg.curveB) || cfg.curveB == 0.0f;
 
   if (invalid) {
     Serial.println(F("[EEPROM] Konfigurasi belum ada/tidak valid, memuat nilai default."));
@@ -256,8 +268,8 @@ float calculateEstimatedPpm(float rsRoRatio) {
   if (isnan(rsRoRatio) || rsRoRatio <= 0.01f) {
     return NAN;
   }
-  // Kurva pendekatan CO2-eq MQ-135 dari datasheet: ppm = 116.6020682 * (Rs/Ro)^(-2.769034857)
-  float ppm = 116.6020682f * powf(rsRoRatio, -2.769034857f);
+  // Kurva CO2 MQ-135: ppm = curveA * (Rs/Ro)^curveB
+  float ppm = cfg.curveA * powf(rsRoRatio, cfg.curveB);
   if (!isfinite(ppm) || ppm < 0.0f) return NAN;
   return ppm;
 }
@@ -302,6 +314,12 @@ void publishCalibrationStatus() {
 
   dtostrf(cfg.adcVref, 1, 3, buf);
   client.publish(TOPIC_CAL_VREF, buf, true);
+
+  dtostrf(cfg.curveA, 1, 4, buf);
+  client.publish(TOPIC_CAL_CURVE_A, buf, true);
+
+  dtostrf(cfg.curveB, 1, 4, buf);
+  client.publish(TOPIC_CAL_CURVE_B, buf, true);
 }
 
 void publishReferenceStatus() {
@@ -309,8 +327,8 @@ void publishReferenceStatus() {
   client.publish(TOPIC_REF_AVAILABLE, referenceAvailable ? "true" : "false", true);
 
   if (referenceAvailable) {
-    publishFloatOrNA(TOPIC_REF_HCHO, HCHO, 2, true);
-    publishFloatOrNA(TOPIC_REF_TVOC, TVOC, 2, true);
+    publishFloatOrNA(TOPIC_REF_HCHO, HCHO, 3, true);
+    publishFloatOrNA(TOPIC_REF_TVOC, TVOC, 3, true);
     publishFloatOrNA(TOPIC_REF_PM25, PM25, 2, true);
     publishFloatOrNA(TOPIC_REF_PM10, PM10, 2, true);
     publishFloatOrNA(TOPIC_REF_CO,   CO,   2, true);
@@ -392,6 +410,42 @@ void processCalibrationStep(unsigned long now) {
   }
 }
 
+/* ================= KALIBRASI Ro LANGSUNG KE CO2 REFERENSI ================= */
+void calibrateToReferenceCo2() {
+  if (!referenceAvailable || CO2 <= 0.0f) {
+    Serial.println(F("[CAL_CO2] Data CO2 referensi belum diisi (> 0)."));
+    calStateLabel = "FAILED";
+    publishCalibrationStatus();
+    return;
+  }
+
+  int tmpAdc = 0;
+  float voltage = readVoltage(tmpAdc);
+  float rsNow = calculateRs(voltage);
+  if (isnan(rsNow) || rsNow <= 0.0f || cfg.curveA <= 0.0f || cfg.curveB == 0.0f) {
+    Serial.println(F("[CAL_CO2] Gagal membaca Rs atau parameter kurva tidak valid."));
+    calStateLabel = "FAILED";
+    publishCalibrationStatus();
+    return;
+  }
+
+  float targetRatio = powf(CO2 / cfg.curveA, 1.0f / cfg.curveB);
+  if (!isfinite(targetRatio) || targetRatio <= 0.01f) {
+    Serial.println(F("[CAL_CO2] Hasil rasio target tidak valid."));
+    calStateLabel = "FAILED";
+    publishCalibrationStatus();
+    return;
+  }
+
+  cfg.ro = rsNow / targetRatio;
+  saveConfig();
+  calStateLabel = "DONE";
+
+  Serial.printf("[CAL_CO2] Ro dikalibrasi ke CO2=%.1f ppm -> Ro=%.3f kOhm\n", CO2, cfg.ro);
+  publishCalibrationStatus();
+  measureAndPublishAll();
+}
+
 /* ================= HANDLER PERINTAH SERIAL & REFERENSI ================= */
 void clearReferenceData() {
   referenceAvailable = false;
@@ -448,9 +502,11 @@ void receiveReference(String input) {
     }
   } else if (input.equalsIgnoreCase("CAL")) {
     startCalibration();
+  } else if (input.equalsIgnoreCase("CAL_CO2")) {
+    calibrateToReferenceCo2();
   } else if (input.equalsIgnoreCase("SHOW")) {
-    Serial.printf("Ro=%0.3f kOhm | VCC=%0.2f V | RLOAD=%0.2f kOhm | DIV=%0.3f | CAF=%0.3f | VREF=%0.3f V\n",
-                  cfg.ro, cfg.vccSensor, cfg.rLoad, cfg.divider, cfg.cleanAirFactor, cfg.adcVref);
+    Serial.printf("Ro=%0.3f kOhm | VCC=%0.2f V | RLOAD=%0.2f kOhm | DIV=%0.3f | CAF=%0.3f | VREF=%0.3f V | A=%0.4f | B=%0.4f\n",
+                  cfg.ro, cfg.vccSensor, cfg.rLoad, cfg.divider, cfg.cleanAirFactor, cfg.adcVref, cfg.curveA, cfg.curveB);
     publishCalibrationStatus();
     publishReferenceStatus();
   } else if (input.equalsIgnoreCase("CLEAR")) {
@@ -479,6 +535,8 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   if (topicStr == "awg/cmd/mq135/cal") {
     if (msg.equalsIgnoreCase("CAL") || msg.equalsIgnoreCase("START") || msg == "1") {
       startCalibration();
+    } else if (msg.equalsIgnoreCase("CAL_CO2")) {
+      calibrateToReferenceCo2();
     } else if (msg.equalsIgnoreCase("SHOW")) {
       publishCalibrationStatus();
       publishReferenceStatus();
@@ -540,6 +598,22 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
       publishCalibrationStatus();
       measureAndPublishAll();
     }
+  } else if (topicStr == "awg/cmd/mq135/curve_a") {
+    float val = msg.toFloat();
+    if (val > 0.01f && isfinite(val)) {
+      cfg.curveA = val;
+      saveConfig();
+      publishCalibrationStatus();
+      measureAndPublishAll();
+    }
+  } else if (topicStr == "awg/cmd/mq135/curve_b") {
+    float val = msg.toFloat();
+    if (val != 0.0f && isfinite(val)) {
+      cfg.curveB = val;
+      saveConfig();
+      publishCalibrationStatus();
+      measureAndPublishAll();
+    }
   } else if (topicStr == "awg/cmd/mq135/ref") {
     if (msg.equalsIgnoreCase("CLEAR")) {
       clearReferenceData();
@@ -588,11 +662,11 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 }
 
 /* ================= CETAK SERIAL CSV ================= */
-void printValue(float value) {
+void printValue(float value, uint8_t decimals = 2) {
   if (value < 0.0f) {
     Serial.print(F("NA"));
   } else {
-    Serial.print(value, 2);
+    Serial.print(value, decimals);
   }
 }
 
@@ -686,7 +760,7 @@ void measureAndPublishAll() {
     // Payload JSON gabungan untuk dashboard / recorder
     char rsStr[16], ratioStr[16], ppmStr[16];
     char hchoStr[16], tvocStr[16], pm25Str[16], pm10Str[16], coStr[16], co2Str[16];
-    char voltStr[16], roStr[16], vccStr[16], rloadStr[16], divStr[16], cafStr[16], vrefStr[16];
+    char voltStr[16], roStr[16], vccStr[16], rloadStr[16], divStr[16], cafStr[16], vrefStr[16], curveAStr[16], curveBStr[16];
 
     dtostrf(sensorVoltage, 1, 3, voltStr);
     dtostrf(cfg.ro, 1, 3, roStr);
@@ -695,28 +769,31 @@ void measureAndPublishAll() {
     dtostrf(cfg.divider, 1, 3, divStr);
     dtostrf(cfg.cleanAirFactor, 1, 3, cafStr);
     dtostrf(cfg.adcVref, 1, 3, vrefStr);
+    dtostrf(cfg.curveA, 1, 4, curveAStr);
+    dtostrf(cfg.curveB, 1, 4, curveBStr);
 
     formatJsonNumberOrNull(rsStr, sizeof(rsStr), Rs, 3);
     formatJsonNumberOrNull(ratioStr, sizeof(ratioStr), ratio, 3);
     formatJsonNumberOrNull(ppmStr, sizeof(ppmStr), estimatedPpm, 2);
 
-    formatJsonNumberOrNull(hchoStr, sizeof(hchoStr), referenceAvailable ? HCHO : -1.0f, 2);
-    formatJsonNumberOrNull(tvocStr, sizeof(tvocStr), referenceAvailable ? TVOC : -1.0f, 2);
+    formatJsonNumberOrNull(hchoStr, sizeof(hchoStr), referenceAvailable ? HCHO : -1.0f, 3);
+    formatJsonNumberOrNull(tvocStr, sizeof(tvocStr), referenceAvailable ? TVOC : -1.0f, 3);
     formatJsonNumberOrNull(pm25Str, sizeof(pm25Str), referenceAvailable ? PM25 : -1.0f, 2);
     formatJsonNumberOrNull(pm10Str, sizeof(pm10Str), referenceAvailable ? PM10 : -1.0f, 2);
     formatJsonNumberOrNull(coStr,   sizeof(coStr),   referenceAvailable ? CO   : -1.0f, 2);
     formatJsonNumberOrNull(co2Str,  sizeof(co2Str),  referenceAvailable ? CO2  : -1.0f, 2);
 
-    char jsonPayload[512];
+    char jsonPayload[600];
     snprintf(
       jsonPayload,
       sizeof(jsonPayload),
       "{\"adc\":%d,\"voltage\":%s,\"rs\":%s,\"ro\":%s,\"ratio\":%s,\"ppm\":%s,"
       "\"vcc\":%s,\"rload\":%s,\"divider\":%s,\"clean_air_factor\":%s,\"adc_vref\":%s,"
-      "\"calibrated\":%s,\"ref_available\":%s,"
+      "\"curve_a\":%s,\"curve_b\":%s,\"calibrated\":%s,\"ref_available\":%s,"
       "\"hcho\":%s,\"tvoc\":%s,\"pm25\":%s,\"pm10\":%s,\"co\":%s,\"co2\":%s}",
       lastAdc, voltStr, rsStr, roStr, ratioStr, ppmStr,
       vccStr, rloadStr, divStr, cafStr, vrefStr,
+      curveAStr, curveBStr,
       (cfg.ro > 0.0f) ? "true" : "false",
       referenceAvailable ? "true" : "false",
       hchoStr, tvocStr, pm25Str, pm10Str, coStr, co2Str
@@ -746,12 +823,12 @@ void measureAndPublishAll() {
   Serial.print(F(","));
 
   if (referenceAvailable) {
-    printValue(HCHO); Serial.print(F(","));
-    printValue(TVOC); Serial.print(F(","));
-    printValue(PM25); Serial.print(F(","));
-    printValue(PM10); Serial.print(F(","));
-    printValue(CO);   Serial.print(F(","));
-    printValue(CO2);
+    printValue(HCHO, 3); Serial.print(F(","));
+    printValue(TVOC, 3); Serial.print(F(","));
+    printValue(PM25, 2); Serial.print(F(","));
+    printValue(PM10, 2); Serial.print(F(","));
+    printValue(CO,   2); Serial.print(F(","));
+    printValue(CO2,  2);
   } else {
     Serial.print(F("NA,NA,NA,NA,NA,NA"));
   }
@@ -834,10 +911,11 @@ void setup() {
   client.setCallback(mqttCallback);
 
   Serial.println(F("Perintah Serial:"));
-  Serial.println(F("  CAL   = Kalibrasi Ro sensor di udara bersih"));
-  Serial.println(F("  SHOW  = Lihat nilai Ro & parameter kalibrasi"));
-  Serial.println(F("  CLEAR = Hapus data referensi"));
-  Serial.println(F("  RESET = Reset parameter kalibrasi ke default"));
+  Serial.println(F("  CAL     = Kalibrasi Ro sensor di udara bersih"));
+  Serial.println(F("  CAL_CO2 = Sesuaikan Ro ke nilai CO2 alat pembanding"));
+  Serial.println(F("  SHOW    = Lihat nilai Ro & parameter kalibrasi"));
+  Serial.println(F("  CLEAR   = Hapus data referensi"));
+  Serial.println(F("  RESET   = Reset parameter kalibrasi ke default"));
   Serial.println(F("  REF,HCHO,TVOC,PM25,PM10,CO,CO2 = Input data alat pembanding"));
 
   if (cfg.ro <= 0.0f) {

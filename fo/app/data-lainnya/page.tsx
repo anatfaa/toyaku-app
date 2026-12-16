@@ -16,10 +16,11 @@ interface AWGData {
   mode: string
   kuras: boolean
   auto_restart: boolean
-  // Sensor Lingkungan dari Wemos Tombol (DHT11 & MQ-2)
+  // Sensor Lingkungan dari Wemos Tombol (DHT11 & MQ-135)
   temp_lingkungan: number | null
   hum_lingkungan: number | null
   gas_mq2: number | null
+  air_co2: number | null
 }
 
 interface MqttLog {
@@ -66,7 +67,8 @@ export default function DataLainnyaPage() {
     auto_restart: true,
     temp_lingkungan: null,
     hum_lingkungan: null,
-    gas_mq2: null
+    gas_mq2: null,
+    air_co2: null
   })
 
   // Manual Fan Slider State
@@ -170,6 +172,7 @@ export default function DataLainnyaPage() {
         'awg/sensor/temp',
         'awg/sensor/humidity',
         'awg/sensor/air',
+        'awg/sensor/mq135/ppm',
         'sensor/temp',
         'sensor/humidity',
         'sensor/air',
@@ -233,6 +236,9 @@ export default function DataLainnyaPage() {
         case 'awg/sensor/air':
         case 'sensor/air':
           setData(prev => ({ ...prev, gas_mq2: isNaN(num) ? null : num }))
+          break
+        case 'awg/sensor/mq135/ppm':
+          setData(prev => ({ ...prev, air_co2: isNaN(num) ? null : num }))
           break
         case 'awg/status/kipas':
           setData(prev => ({ ...prev, kipas_speed: isNaN(num) ? null : num }))
@@ -687,18 +693,22 @@ export default function DataLainnyaPage() {
               <div className="p-2.5 bg-teal-50 dark:bg-teal-900/30 text-teal-500 rounded-xl text-xl">💧</div>
             </div>
 
-            {/* Gas MQ-135 / MQ-2 */}
+            {/* Gas MQ-135 */}
             <div
               onClick={() => router.push('/air-quality')}
               className="bg-white dark:bg-gray-800 rounded-xl p-3.5 shadow-sm border border-gray-200 dark:border-gray-700 flex items-center justify-between cursor-pointer hover:border-teal-400 dark:hover:border-teal-500 transition-colors"
-              title="Buka halaman Air Quality & Kalibrasi MQ-135"
+              title="Buka halaman Monitoring Kualitas Udara"
             >
               <div>
-                <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 uppercase">Kualitas Udara (Gas)</span>
+                <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 uppercase">Kualitas Udara (CO₂)</span>
                 <div className="text-xl font-extrabold text-amber-500 dark:text-amber-400 mt-1">
-                  {data.gas_mq2 !== null ? `${data.gas_mq2} ADC` : '-- ADC'}
+                  {data.air_co2 !== null
+                    ? `${Math.round(data.air_co2)} ppm`
+                    : data.gas_mq2 !== null
+                      ? `${data.gas_mq2} ADC`
+                      : '-- ppm'}
                 </div>
-                <div className="text-[10px] text-gray-400 font-mono">MQ-135 • awg/sensor/air • Detail →</div>
+                <div className="text-[10px] text-gray-400 font-mono">MQ-135 • awg/sensor/mq135/ppm • Detail →</div>
               </div>
               <div className="p-2.5 bg-amber-50 dark:bg-amber-900/30 text-amber-500 rounded-xl text-xl">💨</div>
             </div>
