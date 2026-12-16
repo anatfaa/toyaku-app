@@ -527,7 +527,11 @@ useEffect(() => {
             </div>
 
             {/* Air Quality Card */}
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-3.5 relative overflow-hidden transition-transform duration-300 hover:scale-105">
+            <div
+              onClick={() => router.push('/air-quality')}
+              className="bg-white dark:bg-gray-800 rounded-lg shadow p-3.5 relative overflow-hidden transition-transform duration-300 hover:scale-105 cursor-pointer"
+              title="Buka halaman Air Quality & Kalibrasi MQ-135"
+            >
               <div className="absolute top-0 right-0 -mr-6 -mt-6 bg-yellow-100 dark:bg-yellow-900 rounded-full w-20 h-20 opacity-20"></div>
               <div className="relative z-10 flex items-center">
                 <div className="p-2.5 rounded-full bg-yellow-100 dark:bg-yellow-900 text-yellow-600 dark:text-yellow-400">
@@ -776,6 +780,13 @@ useEffect(() => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                 </svg>
                 Data Lainnya
+              </button>
+
+              <button onClick={() => router.push('/air-quality')} className="inline-flex items-center px-3.5 py-2 rounded-lg bg-teal-600 text-white text-xs font-medium hover:bg-teal-500 transition-colors duration-300 shadow hover:shadow-md">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                </svg>
+                Air Quality
               </button>
             </div>
           </div>

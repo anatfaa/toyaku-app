@@ -687,14 +687,18 @@ export default function DataLainnyaPage() {
               <div className="p-2.5 bg-teal-50 dark:bg-teal-900/30 text-teal-500 rounded-xl text-xl">💧</div>
             </div>
 
-            {/* Gas MQ-2 */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl p-3.5 shadow-sm border border-gray-200 dark:border-gray-700 flex items-center justify-between">
+            {/* Gas MQ-135 / MQ-2 */}
+            <div
+              onClick={() => router.push('/air-quality')}
+              className="bg-white dark:bg-gray-800 rounded-xl p-3.5 shadow-sm border border-gray-200 dark:border-gray-700 flex items-center justify-between cursor-pointer hover:border-teal-400 dark:hover:border-teal-500 transition-colors"
+              title="Buka halaman Air Quality & Kalibrasi MQ-135"
+            >
               <div>
                 <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 uppercase">Kualitas Udara (Gas)</span>
                 <div className="text-xl font-extrabold text-amber-500 dark:text-amber-400 mt-1">
                   {data.gas_mq2 !== null ? `${data.gas_mq2} ADC` : '-- ADC'}
                 </div>
-                <div className="text-[10px] text-gray-400 font-mono">MQ-02 • awg/sensor/air</div>
+                <div className="text-[10px] text-gray-400 font-mono">MQ-135 • awg/sensor/air • Detail →</div>
               </div>
               <div className="p-2.5 bg-amber-50 dark:bg-amber-900/30 text-amber-500 rounded-xl text-xl">💨</div>
             </div>
