@@ -9,6 +9,7 @@ interface SensorData {
   temperature: number | null
   humidity: number | null
   air_quality: number | null
+  air_ratio: number | null
   voltage: number | null
   current: number | null
   power: number | null
@@ -44,6 +45,7 @@ export default function Home() {
     temperature: null,
     humidity: null,
     air_quality: null,
+    air_ratio: null,
     voltage: null,
     current: null,
     power: null,
@@ -137,6 +139,7 @@ useEffect(() => {
         'awg/sensor/temp',
         'awg/sensor/humidity',
         'awg/sensor/air',
+        'awg/sensor/mq135/ratio',
         'awg/status/kompresor',
         'awg/status/pompa_out',
         'awg/status/kuras'
@@ -176,7 +179,10 @@ useEffect(() => {
           break
         case 'sensor/air':
         case 'awg/sensor/air':
-          setSensorData(prev => ({ ...prev, air_quality: num }))
+          setSensorData(prev => ({ ...prev, air_quality: isNaN(num) ? null : num }))
+          break
+        case 'awg/sensor/mq135/ratio':
+          setSensorData(prev => ({ ...prev, air_ratio: isNaN(num) ? null : num }))
           break
         case 'relay/1/status':
         case 'awg/status/kompresor':
@@ -530,7 +536,7 @@ useEffect(() => {
             <div
               onClick={() => router.push('/air-quality')}
               className="bg-white dark:bg-gray-800 rounded-lg shadow p-3.5 relative overflow-hidden transition-transform duration-300 hover:scale-105 cursor-pointer"
-              title="Buka halaman Air Quality & Kalibrasi MQ-135"
+              title="Buka halaman Monitoring Kualitas Udara"
             >
               <div className="absolute top-0 right-0 -mr-6 -mt-6 bg-yellow-100 dark:bg-yellow-900 rounded-full w-20 h-20 opacity-20"></div>
               <div className="relative z-10 flex items-center">
@@ -540,9 +546,26 @@ useEffect(() => {
                   </svg>
                 </div>
                 <div className="ml-3">
-                  <h3 className="text-xs font-medium text-gray-500 dark:text-gray-400">Kualitas Udara</h3>
+                  <h3 className="text-xs font-medium text-gray-500 dark:text-gray-400">Kualitas Udara (Rs/Ro)</h3>
                   <p className="text-xl font-bold text-gray-900 dark:text-white">
-                    {sensorData.air_quality !== null ? `${sensorData.air_quality} ug/m3` : '-- ug/m3'}
+                    {sensorData.air_ratio !== null
+                      ? `${sensorData.air_ratio.toFixed(2)}`
+                      : sensorData.air_quality !== null
+                        ? `${sensorData.air_quality} ADC`
+                        : '--'}
+                  </p>
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                    {sensorData.air_ratio !== null
+                      ? sensorData.air_ratio >= 2.5
+                        ? 'Udara Bersih'
+                        : sensorData.air_ratio >= 1.5
+                          ? 'Sedang'
+                          : sensorData.air_ratio >= 0.8
+                            ? 'Kurang Sehat'
+                            : 'Tercemar'
+                      : sensorData.air_quality !== null
+                        ? 'Belum kalibrasi Ro'
+                        : 'Menunggu data'}
                   </p>
                 </div>
               </div>
